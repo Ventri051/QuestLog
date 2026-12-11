@@ -1,107 +1,64 @@
-// =============================================================================
-// TODO 1
-//
-// Add the using line for ObservableCollection, right here at the very top:
-////
-// Without it you get "The type or namespace name 'ObservableCollection' could
-// not be found". Everybody hits this one. It is the easiest thing on the page
-// to fix and the easiest thing to forget.
-// =============================================================================
-
+using System.Collections.ObjectModel;
+using System.Text.Json;
 namespace QuestLog;
 
 public partial class MainPage : ContentPage
 {
-    // -------------------------------------------------------------------------
-    // TODO 2
-    //
-    // Right now this is a plain List. A plain List cannot tell anybody it
-    // changed -- which is why there is a Refresh() method further down doing
-    // the ItemsSource dance by hand.
-    //
-    // Replace the line below with a PROPERTY holding an ObservableCollection:
-    //
-    // Three things worth noticing:
-    //   * It is a PROPERTY (capital), not a variable. Binding can only see
-    //     properties -- that is what last Thursday was about.
-    //   * get only, no set. The collection is created once, right here.
-    //   * = new() creates it. Never assign a new one later, or the screen stops
-    //     watching the one it was given.
-    //
-    // You will also need to change every "quests" below to "Quests".
-    // -------------------------------------------------------------------------
-    List<string> quests = new List<string>();
-
-    // The quests the button hands out, in order. Nothing to change here.
-    string[] pool =
-    {
-        "Clear the cellar rats",
-        "Escort the merchant to Dunmoor",
-        "Find the alchemist's cat",
-        "Light the three beacons",
-        "Return the sword to the lake",
-        "Investigate the noise under the inn"
-    };
-
-    int next = 0;
-
+    public ObservableCollection<Quest> Quests { get; } = new();
+    string path = Path.Combine(FileSystem.AppDataDirectory, "quests.json");
     public MainPage()
     {
         InitializeComponent();
-        
-        quests.Add("Speak to the innkeeper");
-        quests.Add("Buy a lantern");
-
-        // ---------------------------------------------------------------------
-        // TODO 3
-        //
-        // Add this line, below InitializeComponent():
-        //
-        //
-        // It means "when the XAML says {Binding something}, look for it on THIS
-        // page object." Leave it out and every binding on the page quietly
-        // finds nothing -- no error, just an empty list.
-        // ---------------------------------------------------------------------
-
-        Refresh();
+        BindingContext = this;
+        Load();
+        CountLabel.Text = $"{Quests.Count} quests";
     }
-
-    private void OnAddClicked(object sender, EventArgs e)
+    private async void OnAddClicked(object sender, EventArgs e)
     {
-        quests.Add(pool[next]);
-
-        next++;
-        if (next >= pool.Length)
-            next = 0;
-
-        // ---------------------------------------------------------------------
-        // TODO 5  (do this one LAST, after 1-4 are working)
-        //
-        // Delete the Refresh() call below. Then delete the Refresh() method
-        // entirely. The list should still update when you press the button --
-        // that is the whole point of today.
-        //
-        // One line does NOT come for free: the count label. A collection
-        // announces its own changes; a Label does not. So update the CountLabel text over here
-        //
-        // Binding is not magic glue that updates everything on the page. It
-        // updates what you bound. The label is still your job.
-        // ---------------------------------------------------------------------
-        Refresh();
+        if (string.IsNullOrWhiteSpace(TitleEntry.Text))
+        {
+            await DisplayAlert("Error", "Enter a title", "OK");
+            return;
+        }
+        int reward;
+        if (!int.TryParse(RewardEntry.Text, out reward) || reward < 0)
+        {
+            await DisplayAlert("Error", "Enter a valid reward", "OK");
+            return;
+        }
+        Quest quest = new Quest();
+        quest.Title = TitleEntry.Text;
+        quest.Giver = GiverEntry.Text ?? "";
+        quest.Reward = reward;
+        Quests.Add(quest);
+        CountLabel.Text = $"{Quests.Count} quests";
+        TitleEntry.Text = "";
+        GiverEntry.Text = "";
+        RewardEntry.Text = "";
+        Save();
     }
-
-    // -------------------------------------------------------------------------
-    // This whole method exists only because a plain List cannot announce
-    // changes. Setting ItemsSource to null and then back is how you force a
-    // CollectionView to look again.
-    //
-    // By the end of the lab this method should not exist.
-    // -------------------------------------------------------------------------
-    void Refresh()
+    private void OnRemoveClicked(object sender, EventArgs e)
     {
-        QuestView.ItemsSource = null;
-        QuestView.ItemsSource = quests;
-
-        CountLabel.Text = $"{quests.Count} quests";
+        Quest quest = QuestView.SelectedItem as Quest;
+        if (quest == null) return;
+        Quests.Remove(quest);
+        CountLabel.Text = $"{Quests.Count} quests";
+        Save();
+    }
+    void Save()
+    {
+        string json = JsonSerializer.Serialize(Quests);
+        File.WriteAllText(path, json);
+    }
+    void Load()
+    {
+        if (!File.Exists(path)) return;
+        string json = File.ReadAllText(path);
+        List<Quest> saved = JsonSerializer.Deserialize<List<Quest>>(json);
+        if (saved == null) return;
+        foreach (Quest quest in saved)
+        {
+            Quests.Add(quest);
+        }
     }
 }
